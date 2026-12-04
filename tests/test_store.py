@@ -60,3 +60,18 @@ def test_night_without_scores_loads_as_none():
     store.upsert_nights([make_night(scores=None)], source="api")
     export = load_export_from_db()
     assert export.nights[0].scores is None
+
+
+@pytest.mark.django_db
+def test_upsert_missing_value_does_not_erase_existing():
+    store.upsert_nights([make_night(restless_moments=40, deep_s=4800)], source="zip")
+    store.upsert_nights([make_night(restless_moments=None, deep_s=5000)], source="api")
+    obj = orm.SleepNight.objects.get()
+    assert obj.restless_moments == 40
+    assert obj.deep_s == 5000
+    assert obj.source == "api"
+
+    store.upsert_days([make_day(resting_hr=52, steps=8000)], source="zip")
+    store.upsert_days([make_day(resting_hr=None, steps=9000)], source="api")
+    day = orm.DailySummary.objects.get()
+    assert (day.resting_hr, day.steps) == (52, 9000)
