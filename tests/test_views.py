@@ -83,3 +83,36 @@ def test_payload_json(client):
 @pytest.mark.django_db
 def test_payload_json_empty_db_is_404(client):
     assert client.get("/api/payload.json").status_code == 404
+
+
+@pytest.mark.django_db
+def test_sync_button_runs_sync_and_shows_result(client, monkeypatch):
+    store.upsert_nights([make_night("2026-07-18")], source="zip")
+    calls = []
+
+    def fake_make_fetch(settings):
+        def fetch(start, end):
+            calls.append((start, end))
+            return [make_night("2026-07-19")], [make_day("2026-07-19")]
+        return fetch
+
+    monkeypatch.setattr("sleep.views.make_fetch", fake_make_fetch)
+    html = client.get("/").content.decode()
+    assert 'action="/sync/"' in html and "csrfmiddlewaretoken" in html
+
+    resp = client.post("/sync/", follow=True)
+    assert calls and calls[0][0].isoformat() == "2026-07-16"
+    assert "1 nuit(s), 1 journée(s)" in resp.content.decode()
+
+
+@pytest.mark.django_db
+def test_sync_failure_reported_and_get_refused(client, monkeypatch):
+    store.upsert_nights([make_night("2026-07-18")], source="zip")
+
+    def broken(settings):
+        raise RuntimeError("clé expirée")
+
+    monkeypatch.setattr("sleep.views.make_fetch", broken)
+    resp = client.post("/sync/", follow=True)
+    assert "Échec de la synchronisation : clé expirée" in resp.content.decode()
+    assert client.get("/sync/").status_code == 405
