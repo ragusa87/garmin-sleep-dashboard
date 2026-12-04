@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from garmin_sleep.analysis import analyze
 from garmin_sleep.parser import load_export
-from garmin_sleep.report import build_html, build_payload
+from garmin_sleep.report import build_html, build_nav, build_payload
 from garmin_sleep.tips import generate_tips
 
 from conftest import sleep_record, uds_record
@@ -86,3 +86,20 @@ def test_payload_spo2_section(make_export_zip):
     assert month["n"] == 20
     assert month["below_85"] == 0
     json.dumps(payload["spo2"])
+
+
+def test_html_setup_link_optional(make_export_zip):
+    payload = _full_pipeline(make_export_zip)
+    with_link = build_html(payload, setup_url="/setup/")
+    assert '<a href="/setup/">' in with_link
+    without = build_html(payload)
+    assert "setup" not in without.replace("setup-link", "")  # pas de lien en mode CLI
+    assert "<!--{{NAV}}-->" not in with_link
+
+
+def test_build_nav_sync_form_and_escaped_notice():
+    nav = build_nav(sync_url="/sync/", csrf_token="tok", notice="<b>ok</b>")
+    assert '<form method="post" action="/sync/">' in nav
+    assert 'name="csrfmiddlewaretoken" value="tok"' in nav
+    assert "&lt;b&gt;ok&lt;/b&gt;" in nav
+    assert build_nav() == ""

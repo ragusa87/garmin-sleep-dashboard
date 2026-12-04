@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html as html_mod
 import json
 from importlib import resources
 
@@ -152,10 +153,39 @@ def build_payload(analysis: Analysis, tips: list[Tip]) -> dict:
     }
 
 
-def build_html(payload: dict) -> str:
+def build_nav(
+    setup_url: str | None = None,
+    sync_url: str | None = None,
+    csrf_token: str = "",
+    notice: str | None = None,
+) -> str:
+    """Barre d'actions du mode Django (lien de configuration, bouton de synchro)."""
+    esc = html_mod.escape
+    parts = []
+    if sync_url:
+        parts.append(
+            f'<form method="post" action="{esc(sync_url)}">'
+            f'<input type="hidden" name="csrfmiddlewaretoken" value="{esc(csrf_token)}">'
+            '<button type="submit">🔄 Synchroniser</button></form>'
+        )
+    if setup_url:
+        parts.append(f'<a href="{esc(setup_url)}">⚙️ Configuration</a>')
+    if notice:
+        parts.append(f'<span class="notice">{esc(notice)}</span>')
+    return f'<nav class="setup-link">{"".join(parts)}</nav>' if parts else ""
+
+
+def build_html(payload: dict, setup_url: str | None = None, nav: str | None = None) -> str:
+    """HTML autonome ; setup_url ou nav (voir build_nav) ajoutent la barre du mode Django."""
     pkg = resources.files("garmin_sleep")
     template = (pkg / "templates" / "dashboard.html").read_text(encoding="utf-8")
     chartjs = (pkg / "static" / "chart.umd.js").read_text(encoding="utf-8")
+    if nav is None:
+        nav = build_nav(setup_url=setup_url)
     # </script> dans les chaînes JSON casserait le tag <script> englobant
     payload_js = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
-    return template.replace("/*{{CHARTJS}}*/", chartjs).replace('"{{PAYLOAD}}"', payload_js)
+    return (
+        template.replace("/*{{CHARTJS}}*/", chartjs)
+        .replace('"{{PAYLOAD}}"', payload_js)
+        .replace("<!--{{NAV}}-->", nav)
+    )
