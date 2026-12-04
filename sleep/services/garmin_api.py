@@ -48,8 +48,9 @@ def _parse_scores(dto: dict) -> SleepScores | None:
         quality=_score_value(raw, "quality", "qualityScore"),
         duration=_score_value(raw, "totalDuration", "durationScore"),
         recovery=_score_value(raw, "recovery", "recoveryScore"),
-        deep=_score_value(raw, "deepPercentage", "deepScore"),
-        rem=_score_value(raw, "remPercentage", "remScore"),
+        # deepPercentage/remPercentage sont des % de la nuit, pas des sous-scores
+        deep=_score_value(raw, "deepScore"),
+        rem=_score_value(raw, "remScore"),
         feedback=dto.get("sleepScoreFeedback") or raw.get("feedback"),
         insight=dto.get("sleepScoreInsight") or raw.get("insight"),
     )

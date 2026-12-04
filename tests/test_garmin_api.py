@@ -45,7 +45,8 @@ def test_api_sleep_to_night_maps_fields():
     assert night.avg_sleep_hr == 55.0
     assert night.scores.overall == 78
     assert night.scores.duration == 70
-    assert night.scores.deep == 90
+    assert night.scores.deep is None
+    assert night.scores.rem is None
 
 
 def test_api_sleep_night_without_timestamps_is_skipped():
