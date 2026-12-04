@@ -56,8 +56,13 @@ def _parse_scores(dto: dict) -> SleepScores | None:
 
 
 def api_sleep_to_night(payload: dict) -> SleepNight | None:
-    """Réponse de get_sleep_data(date) -> SleepNight, ou None si nuit vide."""
-    dto = (payload or {}).get("dailySleepDTO") or {}
+    """Nuit API -> SleepNight, ou None si nuit vide.
+
+    Accepte la réponse garminconnect (`{"dailySleepDTO": {...}}`) comme le DTO
+    à plat renvoyé par la Personal API.
+    """
+    payload = payload or {}
+    dto = payload.get("dailySleepDTO") or payload
     cal = dto.get("calendarDate")
     start = _parse_ts(dto.get("sleepStartTimestampGMT"))
     end = _parse_ts(dto.get("sleepEndTimestampGMT"))
