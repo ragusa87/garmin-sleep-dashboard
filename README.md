@@ -14,8 +14,7 @@ Tout se passe sur votre machine : aucune donnée n'est envoyée nulle part
 Depuis le dossier `sleep-app`, avec [just](https://github.com/casey/just) :
 
 ```bash
-just login                           # connexion Garmin interactive (une seule fois)
-just sync                            # synchroniser les 30 derniers jours via l'API
+just sync                            # rattrapage depuis la dernière nuit en base (Personal API)
 just sync 90                         # … ou les 90 derniers jours
 just import-zip /chemin/export.zip   # ou : charger un export GDPR dans la base
 just run                             # tableau de bord : http://127.0.0.1:8765/
@@ -24,17 +23,23 @@ just test                            # suite pytest
 
 ### Connexion à Garmin Connect
 
-Garmin ne propose pas de clé API personnelle (son API officielle est réservée
-aux partenaires approuvés), l'application utilise donc le flux de connexion de
-l'app mobile. Deux façons de s'authentifier :
-
-- **`just login` (recommandé)** — e-mail et mot de passe demandés au clavier
+- **Clé Personal API (recommandé)** — créer une clé sur
+  [Garmin Connect](https://connect.garmin.com/app/settings/personalApiToken)
+  ([FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/)),
+  puis `GARMIN_PERSONAL_API_KEY=…` dans `.env.local` (jamais commité). La clé est
+  échangée contre un jeton de 24 h mis en cache dans `./.garmin_tokens/personal/`
+  (`0600`) ; ni e-mail ni mot de passe.
+- **`just login`** (sans clé) — e-mail et mot de passe demandés au clavier
   (saisie masquée, MFA supporté), **jamais écrits sur disque** ; seuls les
-  jetons de session OAuth sont conservés dans `./.garmin_tokens`
-  (permissions `0600`, révocables en changeant le mot de passe du compte).
-- **`.env.local`** (usage non interactif : cron, conteneur) — fichier à la
-  racine du projet, jamais commité, avec `GARMIN_EMAIL=` et `GARMIN_PASSWORD=` ;
-  à éviter si possible, le mot de passe est alors en clair sur disque.
+  jetons de session OAuth sont conservés dans `./.garmin_tokens`.
+- **`GARMIN_EMAIL` / `GARMIN_PASSWORD`** dans `.env.local` — fallback non
+  interactif, à éviter (mot de passe en clair sur disque).
+
+La synchronisation est **incrémentale** : elle reprend depuis la dernière nuit
+en base (moins 2 jours, Garmin finalisant parfois une nuit après coup), ou
+365 jours si la base est vide. Le bouton « 🔄 Synchroniser » du tableau de bord
+fait la même chose. Une valeur absente côté API (moments agités, sous-scores)
+n'efface pas celle importée depuis un zip.
 
 La page `http://127.0.0.1:8765/setup/` (lien « ⚙️ Configuration » du tableau de
 bord) affiche ces instructions et l'état de la configuration ; le tableau de
@@ -76,6 +81,7 @@ garde la priorité) ou dans l'environnement :
 
 | Variable | Effet |
 |---|---|
+| `GARMIN_PERSONAL_API_KEY` | clé Personal API Garmin (prioritaire pour la synchronisation) |
 | `GARMIN_EMAIL` / `GARMIN_PASSWORD` | identifiants Garmin Connect (fallback non interactif ; préférer `just login`) |
 | `GARMIN_TOKENSTORE` | dossier des jetons (défaut : `./.garmin_tokens`) |
 | `DATABASE_NAME` | chemin du fichier SQLite (défaut : `db.sqlite3`) |
@@ -83,7 +89,7 @@ garde la priorité) ou dans l'environnement :
 
 ## Rafraîchir avec de nouvelles données
 
-- **API** : `just sync` — les derniers jours sont mis à jour dans la base.
+- **API** : `just sync` ou le bouton « 🔄 Synchroniser » — rattrapage depuis la dernière nuit en base.
 - **Export GDPR** : demander un export sur
   <https://www.garmin.com/fr-FR/account/datamanagement/exportdata/>, télécharger
   le zip reçu par e-mail, puis `just import-zip /chemin/export.zip`

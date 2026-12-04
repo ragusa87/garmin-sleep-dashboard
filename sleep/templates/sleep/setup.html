@@ -32,6 +32,9 @@
   <section>
     <h2>État</h2>
     <ul>
+      <li>Clé Personal API (<code>GARMIN_PERSONAL_API_KEY</code>) :
+        {% if has_personal_key %}<strong class="ok">présente</strong> — utilisée par la synchronisation
+        {% else %}<strong class="warn">absente</strong>{% endif %}</li>
       <li>Jetons de session Garmin :
         {% if has_tokens %}<strong class="ok">présents</strong> (<code>{{ tokenstore }}</code>)
         {% else %}<strong class="warn">absents</strong>{% endif %}</li>
@@ -45,40 +48,34 @@
   </section>
 
   <section>
-    <h2>Connexion interactive <span class="badge reco">recommandé</span></h2>
+    <h2>Clé Personal API <span class="badge reco">recommandé</span></h2>
+    <p>Créer une clé sur
+       <a href="https://connect.garmin.com/app/settings/personalApiToken" rel="noopener noreferrer">Garmin Connect → Personal API Key</a>
+       (affichée une seule fois, expiration au choix : 30 jours à 1 an), puis
+       l'ajouter dans <code>.env.local</code> à la racine du projet (jamais commité) :</p>
+    <pre>GARMIN_PERSONAL_API_KEY=votre-cle</pre>
+    <p>Ni e-mail ni mot de passe : la clé est échangée contre un jeton de 24 h,
+       mis en cache dans <code>{{ tokenstore }}/personal/</code> (permissions
+       <code>0600</code>). Redémarrer le serveur, puis :</p>
+    <pre>just sync        # rattrapage depuis la dernière nuit en base
+just sync 90     # ou : les 90 derniers jours</pre>
+    <p class="muted">Le bouton « 🔄 Synchroniser » du tableau de bord fait la même chose.
+       Base vide : la première synchronisation remonte 365 jours. Pour révoquer
+       l'accès, supprimer la clé sur Garmin Connect.
+       <a href="https://developer.garmin.com/gc-developer-program/personal/personal-faq/" rel="noopener noreferrer">FAQ Garmin</a>.</p>
+  </section>
+
+  <section>
+    <h2>Sans clé : connexion interactive</h2>
     <pre>just login</pre>
     <p>L'e-mail et le mot de passe sont demandés au clavier (saisie masquée,
        MFA supporté) et <strong>ne sont jamais écrits sur disque</strong>.
        Seuls des jetons de session OAuth sont conservés, dans
-       <code>{{ tokenstore }}</code> (permissions <code>0600</code>, dans le
-       dossier du projet). Ensuite :</p>
-    <pre>just sync        # 30 derniers jours
-just sync 90     # 90 derniers jours</pre>
-  </section>
-
-  <section>
-    <h2>Alternative : <code>.env.local</code> <span class="badge avoid">à éviter pour le mot de passe</span></h2>
-    <p>Pour un usage non interactif (cron, conteneur), créer un fichier
-       <code>.env.local</code> à la racine du projet (jamais commité) :</p>
-    <pre>GARMIN_EMAIL=vous@example.com
-GARMIN_PASSWORD=votre-mot-de-passe</pre>
-    <p class="muted">Le mot de passe est alors en clair sur disque — préférer la
-       connexion interactive puis monter le dossier de jetons. Redémarrer le
-       serveur après création du fichier.</p>
-  </section>
-
-  <section>
-    <h2>Pourquoi pas une clé API ?</h2>
-    <p>Garmin ne propose <strong>pas de clé API personnelle</strong> : son
-       <a href="https://developer.garmin.com/gc-developer-program/overview/" rel="noopener noreferrer">API officielle (Health API)</a>
-       est réservée aux partenaires commerciaux approuvés. Cette application
-       utilise donc le même flux de connexion que l'application mobile Garmin
-       Connect, et n'en conserve que les jetons de session.</p>
-    <ul class="muted">
-      <li>Activer la <a href="https://www.garmin.com/fr-FR/account/" rel="noopener noreferrer">MFA sur votre compte Garmin</a> — supportée au login.</li>
-      <li>Pour révoquer les jetons : changer le mot de passe du compte Garmin,
-          ou supprimer le dossier <code>{{ tokenstore }}</code>.</li>
-    </ul>
+       <code>{{ tokenstore }}</code>. Utilisé seulement si aucune clé
+       Personal API n'est définie.</p>
+    <p class="muted">Fallback non interactif : <code>GARMIN_EMAIL</code> /
+       <code>GARMIN_PASSWORD</code> dans <code>.env.local</code> — à éviter,
+       le mot de passe est alors en clair sur disque.</p>
   </section>
 
   <section>

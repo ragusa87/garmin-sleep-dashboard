@@ -1,6 +1,6 @@
 [project]
 name = "garmin-sleep"
-version = "0.3.0"
+version = "0.4.0"
 description = "Tableau de bord local d'analyse du sommeil à partir d'un export Garmin (GDPR) ou de l'API Garmin Connect"
 requires-python = ">=3.11"
 dependencies = [

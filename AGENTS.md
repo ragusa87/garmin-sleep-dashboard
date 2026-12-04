@@ -13,26 +13,28 @@ tableau de bord HTML avec conseils personnalisés en **français** est servi par
 ```bash
 just test                  # suite pytest (rapide, < 1 s)
 just run                   # migrate + runserver sur http://127.0.0.1:8765/
-just login                 # connexion Garmin interactive (jetons seuls stockés)
-just sync [90]             # synchroniser N jours via l'API Garmin Connect
+just sync [90]             # rattrapage incrémental (ou N derniers jours) via l'API
+just login                 # connexion interactive, seulement sans clé Personal API
 just import-zip export.zip # charger un export GDPR dans la base
 uv run pytest tests/test_tips.py -q   # un seul fichier de tests
 ```
 
 Pas de docker ici (exception à la convention habituelle) : uv directement.
-Authentification API : `just login` (recommandé — getpass + MFA, identifiants
-jamais sur disque, jetons 0600 dans `./.garmin_tokens`) ; fallback non
-interactif `GARMIN_EMAIL`/`GARMIN_PASSWORD` dans `.env.local` (chargé par
-`config/env.py`, jamais commité). Garmin n'a pas de clé API personnelle (API
-officielle réservée aux partenaires). La page `/setup/` documente tout ça,
-et le tableau de bord y lie (« ⚙️ Configuration », via `build_html(setup_url=…)`).
+Authentification API, par priorité : **clé Personal API**
+`GARMIN_PERSONAL_API_KEY` dans `.env.local` (échangée contre un JWT de 24 h
+mis en cache 0600 dans `./.garmin_tokens/personal/token.json`, voir
+`sleep/services/personal_api.py`) ; sinon `just login` (garminconnect, jetons
+dans `./.garmin_tokens`) ; sinon `GARMIN_EMAIL`/`GARMIN_PASSWORD`. Le choix est
+fait dans `sleep/services/sync.py:make_fetch`. La page `/setup/` documente tout
+ça, et le tableau de bord y lie (« ⚙️ Configuration ») et propose un bouton
+« 🔄 Synchroniser » (POST `/sync/`).
 
 ## Architecture (flux de données)
 
 ```
 zip GDPR ──► garmin_sleep.parser ─┐
                                   ├─► sleep/services/store.py (upsert) ─► SQLite
-API Garmin ► sleep/services/garmin_api.py ┘
+API Garmin ► sleep/services/{personal_api,garmin_api}.py ┘ (via services/sync.py)
 SQLite ─► sleep/converters.py ─► garmin_sleep.analysis ─► tips ─► report ─► vue Django
 ```
 
@@ -53,6 +55,10 @@ Deux couches strictement séparées :
     sans réseau) séparés du client (`connect_client`/`fetch_range`, seuls points
     de contact réseau ; import de `garminconnect` local à la fonction).
   - `management/commands/` — `import_zip`, `sync_garmin`.
+  - `services/personal_api.py` — client Personal API (stdlib `urllib`, `http`
+    injectable pour les tests), mapper pur `personal_summary_to_day`.
+  - `services/sync.py` — rattrapage incrémental (`catch_up_start`, `run_sync`),
+    partagé par la commande `sync_garmin` et la vue `sync`.
   - `views.py` — reconstruit l'analyse depuis la base et rend le HTML existant
     (`report.build_html`) ; `?days=` et `?tz=` en paramètres d'URL. Base vide →
     redirection vers `/setup/` (instructions `.env.local`, état de la config).
@@ -98,6 +104,15 @@ Deux couches strictement séparées :
 - Les noms de fichiers sleepData contiennent un id utilisateur numérique, les
   fichiers UDS non ; les périodes des fichiers se chevauchent aux bornes.
   En base : upsert par `calendar_date`, le dernier écrit gagne.
+- Personal API (`personal.connectapi.garmin.com`) : DTO de sommeil **à plat**
+  (pas de `dailySleepDTO`), plage max ~32 jours sur
+  `dailySleepSummariesByDate` (400 au-delà, d'où des tranches de 30) ;
+  `v2/dailysummaries` imbriqué (`heartRate.restingValue`, `stress.avgLevel`,
+  `bodyBattery.chargedValue`…), jusqu'à 366 jours. Absents par rapport au zip :
+  `restlessMomentsCount`, sous-scores qualité/durée/profond/REM
+  (`deepPercentage` est un **pourcentage**, pas un score).
+- Upsert : une valeur `None` n'écrase pas une valeur stockée (sinon une synchro
+  API dégraderait les nuits importées du zip).
 - `restingHeartRate` = 0 signifie « montre non portée » → traiter comme None
   (règle appliquée aux deux sources).
 - SpO2 poignet : bruité ; raisonner en récurrence/tendance (parts de nuits < 85 %,

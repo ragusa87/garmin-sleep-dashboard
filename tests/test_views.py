@@ -15,15 +15,24 @@ def test_dashboard_empty_db_redirects_to_setup(client):
 
 
 @pytest.mark.django_db
-def test_setup_page_recommends_interactive_login(client, settings, tmp_path):
+def test_setup_page_recommends_personal_api_key(client, settings, tmp_path):
     settings.GARMIN_EMAIL = None
     settings.GARMIN_PASSWORD = None
+    settings.GARMIN_PERSONAL_API_KEY = None
     settings.GARMIN_TOKENSTORE = str(tmp_path / "tokens")  # absents
     html = client.get("/setup/").content.decode()
+    assert "GARMIN_PERSONAL_API_KEY=" in html
     assert "just login" in html
     assert ".env.local" in html
-    assert "clé API personnelle" in html
-    assert "absents" in html
+    assert "absente" in html and "absents" in html
+
+
+@pytest.mark.django_db
+def test_setup_page_detects_personal_key_without_showing_it(client, settings):
+    settings.GARMIN_PERSONAL_API_KEY = "cle-tres-secrete"
+    html = client.get("/setup/").content.decode()
+    assert "présente" in html
+    assert "cle-tres-secrete" not in html
 
 
 @pytest.mark.django_db
