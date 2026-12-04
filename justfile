@@ -24,7 +24,7 @@ import-zip zip: migrate
 login:
     uv run python manage.py garmin_login
 
-# Synchroniser les N derniers jours depuis l'API Garmin Connect (défaut : 30)
-# Prérequis : `just login` (recommandé) ou .env.local — voir la page /setup/
-sync days="30": migrate
-    uv run python manage.py sync_garmin --days {{days}}
+# Rattraper les données depuis la dernière nuit en base (ou `just sync 90` : N derniers jours)
+# Prérequis : GARMIN_PERSONAL_API_KEY dans .env.local, sinon `just login` — voir /setup/
+sync days="": migrate
+    uv run python manage.py sync_garmin {{ if days != "" { "--days " + days } else { "" } }}

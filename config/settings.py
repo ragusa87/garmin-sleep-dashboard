@@ -85,3 +85,5 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 GARMIN_EMAIL = os.environ.get("GARMIN_EMAIL")
 GARMIN_PASSWORD = os.environ.get("GARMIN_PASSWORD")
 GARMIN_TOKENSTORE = os.environ.get("GARMIN_TOKENSTORE", str(BASE_DIR / ".garmin_tokens"))
+GARMIN_PERSONAL_API_KEY = os.environ.get("GARMIN_PERSONAL_API_KEY")
+GARMIN_PERSONAL_TOKEN_CACHE = str(Path(GARMIN_TOKENSTORE) / "personal" / "token.json")
