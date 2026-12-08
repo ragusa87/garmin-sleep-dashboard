@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 
 
@@ -70,6 +70,27 @@ class DailySummary:
 
 
 @dataclass(frozen=True)
+class Activity:
+    activity_id: int
+    start_gmt: datetime  # tz-aware UTC
+    activity_type: str  # typeKey Garmin : running, lap_swimming, yoga…
+    duration_s: float
+    name: str | None = None
+    distance_m: float | None = None
+    avg_hr: float | None = None
+    max_hr: float | None = None
+    aerobic_te: float | None = None
+    anaerobic_te: float | None = None
+    training_load: float | None = None
+    te_label: str | None = None
+    hr_zones_s: tuple[float, ...] = ()  # temps en zones FC 1 à 5
+    moderate_min: int | None = None
+    vigorous_min: int | None = None
+
+
+@dataclass(frozen=True)
 class ExportData:
     nights: list[SleepNight]  # triées par calendar_date, dédupliquées
     days: dict[date, DailySummary]
+    activities: list[Activity] = field(default_factory=list)  # triées par start_gmt
+    vo2max: dict[date, float] = field(default_factory=dict)
