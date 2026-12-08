@@ -44,6 +44,8 @@
         {% else %}<strong class="ok">absents</strong> (recommandé){% endif %}</li>
       <li>Nuits en base : <strong>{{ n_nights }}</strong>
         {% if n_nights %}— <a href="{% url 'sleep:dashboard' %}">voir le tableau de bord</a>{% endif %}</li>
+      <li>Activités en base : <strong>{{ n_activities }}</strong>
+        {% if n_activities %}— <a href="{% url 'sleep:activities' %}">voir les activités</a>{% endif %}</li>
     </ul>
   </section>
 
@@ -57,7 +59,7 @@
     <p>Ni e-mail ni mot de passe : la clé est échangée contre un jeton de 24 h,
        mis en cache dans <code>{{ tokenstore }}/personal/</code> (permissions
        <code>0600</code>). Redémarrer le serveur, puis :</p>
-    <pre>just sync        # rattrapage depuis la dernière nuit en base
+    <pre>just sync        # rattrapage depuis les dernières données en base
 just sync 90     # ou : les 90 derniers jours</pre>
     <p class="muted">Le bouton « 🔄 Synchroniser » du tableau de bord fait la même chose.
        Base vide : la première synchronisation remonte 365 jours. Pour révoquer

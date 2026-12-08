@@ -159,14 +159,19 @@ def build_nav(
     csrf_token: str = "",
     notice: str | None = None,
     links: list[tuple[str, str]] | None = None,
+    next_url: str | None = None,
 ) -> str:
     """Barre d'actions du mode Django (liens entre tableaux de bord, configuration, synchro)."""
     esc = html_mod.escape
     parts = [f'<a href="{esc(url)}">{esc(label)}</a>' for label, url in links or []]
     if sync_url:
+        next_input = (
+            f'<input type="hidden" name="next" value="{esc(next_url)}">' if next_url else ""
+        )
         parts.append(
             f'<form method="post" action="{esc(sync_url)}">'
             f'<input type="hidden" name="csrfmiddlewaretoken" value="{esc(csrf_token)}">'
+            f"{next_input}"
             '<button type="submit">🔄 Synchroniser</button></form>'
         )
     if setup_url:
