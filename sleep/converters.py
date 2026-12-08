@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from garmin_sleep.models import DailySummary, ExportData, SleepNight, SleepScores
+from garmin_sleep.models import Activity, DailySummary, ExportData, SleepNight, SleepScores
 
 from . import models as orm
 
@@ -89,8 +89,58 @@ def day_to_fields(day: DailySummary) -> dict:
     }
 
 
+_ZONE_FIELDS = tuple(f"hr_zone{i}_s" for i in range(1, 6))
+
+
+def activity_to_dataclass(obj: orm.Activity) -> Activity:
+    zones = tuple(getattr(obj, f) or 0.0 for f in _ZONE_FIELDS)
+    return Activity(
+        activity_id=obj.activity_id,
+        start_gmt=obj.start_gmt,
+        activity_type=obj.activity_type,
+        duration_s=obj.duration_s,
+        name=obj.name,
+        distance_m=obj.distance_m,
+        avg_hr=obj.avg_hr,
+        max_hr=obj.max_hr,
+        aerobic_te=obj.aerobic_te,
+        anaerobic_te=obj.anaerobic_te,
+        training_load=obj.training_load,
+        te_label=obj.te_label,
+        hr_zones_s=zones if any(zones) else (),
+        moderate_min=obj.moderate_min,
+        vigorous_min=obj.vigorous_min,
+    )
+
+
+def activity_to_fields(act: Activity) -> dict:
+    """Champs ORM (hors activity_id) pour update_or_create."""
+    zones = list(act.hr_zones_s[:5]) + [None] * (5 - len(act.hr_zones_s[:5]))
+    return {
+        "start_gmt": act.start_gmt,
+        "activity_type": act.activity_type,
+        "duration_s": act.duration_s,
+        "name": act.name,
+        "distance_m": act.distance_m,
+        "avg_hr": act.avg_hr,
+        "max_hr": act.max_hr,
+        "aerobic_te": act.aerobic_te,
+        "anaerobic_te": act.anaerobic_te,
+        "training_load": act.training_load,
+        "te_label": act.te_label,
+        **dict(zip(_ZONE_FIELDS, zones)),
+        "moderate_min": act.moderate_min,
+        "vigorous_min": act.vigorous_min,
+    }
+
+
 def load_export_from_db() -> ExportData:
     """Reconstruit un ExportData (entrée de analyze()) depuis la base."""
     nights = [night_to_dataclass(o) for o in orm.SleepNight.objects.all()]
     days = {o.calendar_date: day_to_dataclass(o) for o in orm.DailySummary.objects.all()}
-    return ExportData(nights=nights, days=days)
+    return ExportData(
+        nights=nights,
+        days=days,
+        activities=[activity_to_dataclass(o) for o in orm.Activity.objects.all()],
+        vo2max=dict(orm.Vo2Max.objects.values_list("calendar_date", "value")),
+    )

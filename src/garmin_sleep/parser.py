@@ -8,10 +8,12 @@ import zipfile
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from .models import DailySummary, ExportData, SleepNight, SleepScores
+from .models import Activity, DailySummary, ExportData, SleepNight, SleepScores
 
 SLEEP_GLOB = "DI_CONNECT/DI-Connect-Wellness/*_sleepData.json"
 UDS_GLOB = "DI_CONNECT/DI-Connect-Aggregator/UDSFile_*.json"
+ACTIVITIES_GLOB = "DI_CONNECT/DI-Connect-Fitness/*_summarizedActivities.json"
+MAXMET_GLOB = "DI_CONNECT/DI-Connect-Metrics/MetricsMaxMetData_*.json"
 
 
 def _parse_gmt(ts: str) -> datetime:
@@ -98,9 +100,67 @@ def parse_uds_records(raw: list[dict]) -> list[DailySummary]:
     return days
 
 
+def _ms_to_s(value) -> float | None:
+    return value / 1000 if value is not None else None
+
+
+def parse_activity_records(raw: list[dict]) -> list[Activity]:
+    """Export zip : durées et zones en ms, distance en cm, début en epoch ms."""
+    activities = []
+    for block in raw:
+        for rec in (block or {}).get("summarizedActivitiesExport") or []:
+            start = rec.get("startTimeGmt") or rec.get("beginTimestamp")
+            if not (rec.get("activityId") and start and rec.get("activityType")):
+                continue
+            distance = rec.get("distance")
+            activities.append(
+                Activity(
+                    activity_id=int(rec["activityId"]),
+                    start_gmt=datetime.fromtimestamp(start / 1000, tz=timezone.utc),
+                    activity_type=rec["activityType"],
+                    duration_s=_ms_to_s(rec.get("duration")) or 0.0,
+                    name=rec.get("name"),
+                    distance_m=distance / 100 if distance is not None else None,
+                    avg_hr=rec.get("avgHr"),
+                    max_hr=rec.get("maxHr"),
+                    aerobic_te=rec.get("aerobicTrainingEffect"),
+                    anaerobic_te=rec.get("anaerobicTrainingEffect"),
+                    training_load=rec.get("activityTrainingLoad"),
+                    te_label=rec.get("trainingEffectLabel"),
+                    hr_zones_s=tuple(
+                        _ms_to_s(rec.get(f"hrTimeInZone_{i}")) or 0.0 for i in range(1, 6)
+                    ),
+                    moderate_min=rec.get("moderateIntensityMinutes"),
+                    vigorous_min=rec.get("vigorousIntensityMinutes"),
+                )
+            )
+    return activities
+
+
+def _calendar_date(value) -> date | None:
+    if isinstance(value, (int, float)):
+        return datetime.fromtimestamp(value / 1000, tz=timezone.utc).date()
+    if isinstance(value, str):
+        return _parse_date(value[:10])
+    return None
+
+
+def parse_maxmet_records(raw: list[dict]) -> dict[date, float]:
+    """VO2max course (le vélo a sa propre échelle, ignoré)."""
+    values = {}
+    for rec in raw:
+        cal = _calendar_date(rec.get("calendarDate"))
+        value = rec.get("vo2MaxValue")
+        if cal and value and rec.get("sport", "RUNNING") == "RUNNING":
+            values[cal] = float(value)
+    return values
+
+
 def load_export(zip_path: Path) -> ExportData:
     nights_by_date: dict[date, SleepNight] = {}
     days_by_date: dict[date, DailySummary] = {}
+    activities: dict[int, Activity] = {}
+    vo2max: dict[date, float] = {}
     with zipfile.ZipFile(zip_path) as zf:
         names = zf.namelist()
         # ordre trié : en cas de chevauchement de périodes, le fichier le plus
@@ -111,5 +171,15 @@ def load_export(zip_path: Path) -> ExportData:
         for name in sorted(fnmatch.filter(names, UDS_GLOB)):
             for day in parse_uds_records(json.loads(zf.read(name))):
                 days_by_date[day.calendar_date] = day
+        for name in sorted(fnmatch.filter(names, ACTIVITIES_GLOB)):
+            for act in parse_activity_records(json.loads(zf.read(name))):
+                activities[act.activity_id] = act
+        for name in sorted(fnmatch.filter(names, MAXMET_GLOB)):
+            vo2max.update(parse_maxmet_records(json.loads(zf.read(name))))
     nights = sorted(nights_by_date.values(), key=lambda n: n.calendar_date)
-    return ExportData(nights=nights, days=days_by_date)
+    return ExportData(
+        nights=nights,
+        days=days_by_date,
+        activities=sorted(activities.values(), key=lambda a: a.start_gmt),
+        vo2max=vo2max,
+    )

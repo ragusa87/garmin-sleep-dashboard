@@ -4,7 +4,8 @@ import pytest
 
 from sleep.services import store
 
-from test_store import make_day, make_night
+from sleep.services.sync import Fetchers
+from test_store import make_activity, make_day, make_night
 
 
 @pytest.mark.django_db
@@ -103,15 +104,27 @@ def test_sync_button_runs_sync_and_shows_result(client, monkeypatch):
         def fetch(start, end):
             calls.append((start, end))
             return [make_night("2026-07-19")], [make_day("2026-07-19")]
-        return fetch
+        return Fetchers(sleep=fetch, activities=lambda s, e: ([make_activity(1)], {}))
 
     monkeypatch.setattr("sleep.views.make_fetch", fake_make_fetch)
     html = client.get("/").content.decode()
     assert 'action="/sync/"' in html and "csrfmiddlewaretoken" in html
+    assert 'name="next" value="/"' in html
 
-    resp = client.post("/sync/", follow=True)
+    resp = client.post("/sync/", {"next": "/"}, follow=True)
     assert calls and calls[0][0].isoformat() == "2026-07-16"
-    assert "1 nuit(s), 1 journée(s)" in resp.content.decode()
+    assert "1 nuit(s), 1 journée(s), 1 activité(s)" in resp.content.decode()
+
+
+@pytest.mark.django_db
+def test_sync_returns_to_activities_page_but_not_external_url(client, monkeypatch):
+    store.upsert_activities([make_activity(1)], source="zip")
+    monkeypatch.setattr(
+        "sleep.views.make_fetch",
+        lambda settings: Fetchers(lambda s, e: ([], []), lambda s, e: ([], {})),
+    )
+    assert client.post("/sync/", {"next": "/activites/"}).url == "/activites/"
+    assert client.post("/sync/", {"next": "https://evil.example/"}).url == "/"
 
 
 @pytest.mark.django_db
@@ -125,3 +138,52 @@ def test_sync_failure_reported_and_get_refused(client, monkeypatch):
     resp = client.post("/sync/", follow=True)
     assert "Échec de la synchronisation : clé expirée" in resp.content.decode()
     assert client.get("/sync/").status_code == 405
+
+
+@pytest.mark.django_db
+def test_activities_page_renders_selfcontained_html(client):
+    store.upsert_activities(
+        [make_activity(1), make_activity(2, name="Natation", activity_type="lap_swimming")],
+        source="zip",
+    )
+    store.upsert_days([make_day("2026-11-03")], source="api")
+    resp = client.get("/activites/", {"days": "30", "tz": "Europe/Zurich"})
+    html = resp.content.decode()
+    assert resp.status_code == 200
+    assert "Analyse de vos activités" in html
+    assert '<a href="/activites/" class="tab active" aria-current="page">🏃 Activités</a>' in html
+    assert '<a href="/" class="tab">🌙 Sommeil</a>' in html
+    assert 'name="next" value="/activites/"' in html
+    assert "http://" not in html.replace("http://www.w3.org", "")
+
+
+@pytest.mark.django_db
+def test_activities_empty_redirects_to_setup(client):
+    assert client.get("/activites/").url == "/setup/"
+    assert client.get("/api/activities.json").status_code == 404
+
+
+@pytest.mark.django_db
+def test_sleep_dashboard_links_to_activities_and_redirects_when_only_activities(client):
+    store.upsert_activities([make_activity(1)], source="zip")
+    assert client.get("/").url == "/activites/"
+    store.upsert_nights([make_night("2026-07-18")], source="api")
+    html = client.get("/").content.decode()
+    assert '<a href="/" class="tab active" aria-current="page">🌙 Sommeil</a>' in html
+    assert '<a href="/activites/" class="tab">🏃 Activités</a>' in html
+
+
+@pytest.mark.django_db
+def test_activities_json(client):
+    store.upsert_activities([make_activity(1)], source="zip")
+    data = client.get("/api/activities.json").json()
+    assert data["period"]["n_sessions"] == 1
+    assert data["recent"][0]["name"] == "Footing"
+
+
+@pytest.mark.django_db
+def test_setup_page_counts_activities(client):
+    store.upsert_activities([make_activity(1), make_activity(2)], source="zip")
+    html = client.get("/setup/").content.decode()
+    assert "Activités en base : <strong>2</strong>" in html
+    assert 'href="/activites/"' in html

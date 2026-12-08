@@ -10,9 +10,9 @@ from ...services.sync import make_fetch, run_sync
 
 class Command(BaseCommand):
     help = (
-        "Synchronise nuits et journées depuis Garmin Connect : Personal API si "
-        "GARMIN_PERSONAL_API_KEY est défini, sinon session `just login`. Par défaut, "
-        "reprend depuis la dernière nuit en base (ou 365 jours si la base est vide)."
+        "Synchronise nuits, journées, activités et VO2max depuis Garmin Connect : "
+        "Personal API si GARMIN_PERSONAL_API_KEY est défini, sinon session `just login`. "
+        "Par défaut, chaque flux reprend depuis sa dernière date en base (ou 365 jours)."
     )
 
     def add_arguments(self, parser):
@@ -35,7 +35,8 @@ class Command(BaseCommand):
             raise CommandError(f"échec de la récupération : {exc}") from exc
         self.stdout.write(
             self.style.SUCCESS(
-                f"Du {result.start} au {result.end} : {result.nights} nuit(s) et "
-                f"{result.days} journée(s) synchronisées."
+                f"Du {result.start} au {result.end} : {result.nights} nuit(s), "
+                f"{result.days} journée(s), {result.activities} activité(s) et "
+                f"{result.vo2max} mesure(s) de VO2max synchronisées."
             )
         )

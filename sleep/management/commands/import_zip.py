@@ -22,14 +22,20 @@ class Command(BaseCommand):
             raise CommandError(f"fichier introuvable : {zip_path}")
 
         export = load_export(zip_path)
-        if not export.nights:
+        if not (export.nights or export.activities):
             raise CommandError(
-                "Aucune donnée de sommeil trouvée dans ce zip "
-                "(attendu : DI_CONNECT/DI-Connect-Wellness/*_sleepData.json)."
+                "Aucune donnée de sommeil ni d'activité trouvée dans ce zip (attendu : "
+                "DI_CONNECT/DI-Connect-Wellness/*_sleepData.json ou "
+                "DI_CONNECT/DI-Connect-Fitness/*_summarizedActivities.json)."
             )
 
         n_nights = store.upsert_nights(export.nights, Source.ZIP)
         n_days = store.upsert_days(list(export.days.values()), Source.ZIP)
+        n_acts = store.upsert_activities(export.activities, Source.ZIP)
+        n_vo2 = store.upsert_vo2max(export.vo2max, Source.ZIP)
         self.stdout.write(
-            self.style.SUCCESS(f"{n_nights} nuit(s) et {n_days} journée(s) importées.")
+            self.style.SUCCESS(
+                f"{n_nights} nuit(s), {n_days} journée(s), {n_acts} activité(s) et "
+                f"{n_vo2} mesure(s) de VO2max importées."
+            )
         )

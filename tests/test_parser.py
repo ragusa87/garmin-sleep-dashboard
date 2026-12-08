@@ -1,8 +1,14 @@
 from datetime import date, datetime, timezone
 
-from garmin_sleep.parser import load_export, parse_sleep_records, _parse_gmt
+from garmin_sleep.parser import (
+    _parse_gmt,
+    load_export,
+    parse_activity_records,
+    parse_maxmet_records,
+    parse_sleep_records,
+)
 
-from conftest import sleep_record, uds_record
+from conftest import sleep_record, uds_record, zip_activity
 
 
 def test_parse_gmt():
@@ -65,3 +71,43 @@ def test_night_properties():
     assert night.in_bed_s == 8 * 3600
     assert night.total_sleep_s == 4800 + 15000 + 5400
     assert abs(night.efficiency - night.total_sleep_s / night.in_bed_s) < 1e-9
+
+
+def test_parse_activity_converts_zip_units():
+    [act] = parse_activity_records(
+        [{"summarizedActivitiesExport": [zip_activity(42, 1796321482000)]}]
+    )
+    assert act.activity_id == 42
+    assert act.start_gmt == datetime(2026, 12, 3, 18, 11, 22, tzinfo=timezone.utc)
+    assert act.duration_s == 3000
+    assert act.distance_m == 8000
+    assert act.hr_zones_s == (60, 600, 1200, 1000, 140)
+    assert act.training_load == 120
+    assert act.vigorous_min == 35
+
+
+def test_parse_activity_tolerates_missing_fields():
+    rec = {"activityId": 1, "activityType": "yoga", "beginTimestamp": 1796321482000}
+    [act] = parse_activity_records([{"summarizedActivitiesExport": [rec, {"activityId": 2}]}])
+    assert act.distance_m is None
+    assert act.duration_s == 0
+    assert act.hr_zones_s == (0, 0, 0, 0, 0)
+
+
+def test_parse_maxmet_keeps_running_and_accepts_epoch_dates():
+    raw = [
+        {"calendarDate": "2026-12-01", "sport": "RUNNING", "vo2MaxValue": 46.0},
+        {"calendarDate": 1796256000000, "sport": "RUNNING", "vo2MaxValue": 47.0},
+        {"calendarDate": "2026-12-02", "sport": "CYCLING", "vo2MaxValue": 50.0},
+    ]
+    assert parse_maxmet_records(raw) == {date(2026, 12, 1): 46.0, date(2026, 12, 3): 47.0}
+
+
+def test_load_export_reads_activities_and_vo2max(make_export_zip):
+    zip_path = make_export_zip(
+        activities=[zip_activity(2, 1796321482000), zip_activity(1, 1796000000000)],
+        maxmet=[{"calendarDate": "2026-12-01", "sport": "RUNNING", "vo2MaxValue": 46.0}],
+    )
+    export = load_export(zip_path)
+    assert [a.activity_id for a in export.activities] == [1, 2]
+    assert export.vo2max == {date(2026, 12, 1): 46.0}

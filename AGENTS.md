@@ -4,9 +4,10 @@ Instructions pour les agents IA travaillant sur ce projet.
 
 ## Le projet en une phrase
 
-Application **Django + SQLite** locale : les données de sommeil arrivent d'un export
+Application **Django + SQLite** locale : les données de sommeil et d'activité arrivent d'un export
 Garmin GDPR (zip) **ou** de l'API Garmin Connect, sont stockées en base, et un
-tableau de bord HTML avec conseils personnalisés en **français** est servi par Django.
+tableau de bord HTML avec conseils personnalisés en **français** est servi par Django
+(sommeil sur `/`, activités sur `/activites/`).
 
 ## Commandes
 
@@ -36,6 +37,7 @@ zip GDPR ──► garmin_sleep.parser ─┐
                                   ├─► sleep/services/store.py (upsert) ─► SQLite
 API Garmin ► sleep/services/{personal_api,garmin_api}.py ┘ (via services/sync.py)
 SQLite ─► sleep/converters.py ─► garmin_sleep.analysis ─► tips ─► report ─► vue Django
+                              └► garmin_sleep.activity_analysis ─► activity_tips ─► activity_report
 ```
 
 Deux couches strictement séparées :
@@ -44,6 +46,9 @@ Deux couches strictement séparées :
   (dataclasses gelées), `parser.py` (lecture tolérante du zip), `metrics.py`
   (fonctions pures, tz explicite), `analysis.py` (objet `Analysis` gelé),
   `tips.py` (une règle = une fonction dans `RULES`), `report.py` (payload + HTML).
+  Activités : `activity_metrics.py` (pures : familles de sports, semaines, charge
+  EWMA aiguë/chronique, minutes OMS, zones, coupures), `activity_analysis.py`,
+  `activity_tips.py` (même modèle de règles, `Tip` réutilisé), `activity_report.py`.
 - **Application Django** — `config/` (réglages, SQLite `db.sqlite3`) et `sleep/` :
   - `models.py` — miroir ORM des dataclasses, `unique=True` sur `calendar_date`,
     champ `source` (`zip`/`api`). Aucune logique métier.
@@ -62,7 +67,10 @@ Deux couches strictement séparées :
   - `views.py` — reconstruit l'analyse depuis la base et rend le HTML existant
     (`report.build_html`) ; `?days=` et `?tz=` en paramètres d'URL. Base vide →
     redirection vers `/setup/` (instructions `.env.local`, état de la config).
-- `garmin_sleep/templates/dashboard.html` — page unique ; placeholders
+- `garmin_sleep/templates/activities.html` — page activités, même mécanique
+  (`build_html(..., template_name="activities.html")`) ; onglets Sommeil / Activités
+  via `report.build_tabs` (placeholder `<!--{{TABS}}-->` dans les deux pages).
+- `garmin_sleep/templates/dashboard.html` — page sommeil ; placeholders
   `/*{{CHARTJS}}*/` et `"{{PAYLOAD}}"` remplacés par `report.build_html()`.
 - `garmin_sleep/static/chart.umd.js` — Chart.js v4 vendorisé. **Jamais de CDN ni de
   ressource externe** : un test (`test_html_selfcontained`) garantit le hors ligne.
@@ -115,6 +123,15 @@ Deux couches strictement séparées :
   API dégraderait les nuits importées du zip).
 - `restingHeartRate` = 0 signifie « montre non portée » → traiter comme None
   (règle appliquée aux deux sources).
+- Activités : export zip en **ms** (durée, zones FC) et **cm** (distance), début en
+  epoch ms ; API (`activitylist-service`) en **s** et **m**, `activityType` est un
+  objet `{typeKey}` (une chaîne dans le zip). Upsert par `activity_id`. Liste API
+  paginée (`start`/`limit`). VO2max : on ne garde que la course (`generic`).
+- Ratio de charge : EWMA 7 j / 28 j sur `activityTrainingLoad`, proche du
+  `dailyAcuteChronicWorkloadRatio` de Garmin (la somme glissante simple surestimait
+  les pics) ; indéfini les 28 premiers jours d'historique.
+- Fenêtres des règles d'activité relatives au dernier jour connu (comme le
+  sommeil) ; `?days=` ne restreint que l'affichage.
 - SpO2 poignet : bruité ; raisonner en récurrence/tendance (parts de nuits < 85 %,
   < 80 %), jamais sur une valeur isolée. Corrélations : `min_n = 14`.
 - Santé : les conseils informent, ils ne prescrivent pas — les cas médicaux

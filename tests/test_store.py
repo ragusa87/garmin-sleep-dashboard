@@ -75,3 +75,51 @@ def test_upsert_missing_value_does_not_erase_existing():
     store.upsert_days([make_day(resting_hr=None, steps=9000)], source="api")
     day = orm.DailySummary.objects.get()
     assert (day.resting_hr, day.steps) == (52, 9000)
+
+
+def make_activity(activity_id: int = 1, **overrides):
+    from garmin_sleep.models import Activity
+
+    kwargs = dict(
+        activity_id=activity_id,
+        start_gmt=datetime(2026, 11, 3, 16, 0, tzinfo=timezone.utc),
+        activity_type="running",
+        duration_s=3000.0,
+        name="Footing",
+        distance_m=8000.0,
+        avg_hr=150.0,
+        training_load=120.0,
+        te_label="TEMPO",
+        hr_zones_s=(0.0, 600.0, 1800.0, 600.0, 0.0),
+        moderate_min=10,
+        vigorous_min=30,
+    )
+    kwargs.update(overrides)
+    return Activity(**kwargs)
+
+
+@pytest.mark.django_db
+def test_activity_roundtrip_and_upsert_by_activity_id():
+    store.upsert_activities([make_activity(1), make_activity(2, activity_type="yoga")], "zip")
+    store.upsert_activities([make_activity(1, name="Renommée")], "api")
+    assert orm.Activity.objects.count() == 2
+    export = load_export_from_db()
+    first = export.activities[0]
+    assert first == make_activity(1, name="Renommée")
+    assert orm.Activity.objects.get(activity_id=1).source == "api"
+
+
+@pytest.mark.django_db
+def test_activity_upsert_none_keeps_stored_value():
+    store.upsert_activities([make_activity(1)], "zip")
+    store.upsert_activities([make_activity(1, training_load=None, hr_zones_s=())], "api")
+    act = load_export_from_db().activities[0]
+    assert act.training_load == 120.0
+    assert act.hr_zones_s == (0.0, 600.0, 1800.0, 600.0, 0.0)
+
+
+@pytest.mark.django_db
+def test_vo2max_upsert_and_load():
+    store.upsert_vo2max({date(2026, 11, 1): 45.0}, "zip")
+    store.upsert_vo2max({date(2026, 11, 1): 46.0, date(2026, 11, 2): 46.0}, "api")
+    assert load_export_from_db().vo2max == {date(2026, 11, 1): 46.0, date(2026, 11, 2): 46.0}
