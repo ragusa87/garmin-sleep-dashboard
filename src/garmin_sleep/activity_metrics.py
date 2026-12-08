@@ -103,24 +103,45 @@ def daily_load(activities: list[Activity], tz: ZoneInfo) -> dict[date, float]:
 @dataclass(frozen=True)
 class LoadPoint:
     day: date
-    acute: float  # charge des 7 derniers jours
-    chronic: float  # moyenne hebdomadaire des 28 derniers jours
+    acute: float  # charge hebdomadaire, moyenne exponentielle sur ~7 jours
+    chronic: float  # charge hebdomadaire, moyenne exponentielle sur ~28 jours
     ratio: float | None
 
 
 def load_balance(
-    activities: list[Activity], tz: ZoneInfo, start: date, end: date
+    activities: list[Activity],
+    tz: ZoneInfo,
+    start: date,
+    end: date,
+    acute_days: int = 7,
+    chronic_days: int = 28,
 ) -> list[LoadPoint]:
-    """Ratio charge aiguë / chronique ; zone favorable ≈ 0,8–1,3."""
+    """Ratio charge aiguë / chronique (EWMA, proche du calcul Garmin) ; favorable ≈ 0,8–1,3.
+
+    Ratio indéfini tant que l'historique couvre moins de `chronic_days` jours.
+    """
     loads = daily_load(activities, tz)
+    if not loads:
+        return [LoadPoint(start + timedelta(days=i), 0, 0, None) for i in range((end - start).days + 1)]
+    first = min(loads)
+    alpha_a, alpha_c = 2 / (acute_days + 1), 2 / (chronic_days + 1)
+    acute = chronic = 0.0
     points = []
-    current = start
+    current = min(first, start)
     while current <= end:
-        acute = sum(loads.get(current - timedelta(days=i), 0) for i in range(7))
-        chronic = sum(loads.get(current - timedelta(days=i), 0) for i in range(28)) / 4
-        points.append(
-            LoadPoint(current, acute, chronic, acute / chronic if chronic > 0 else None)
-        )
+        load = loads.get(current, 0)
+        acute += (load - acute) * alpha_a
+        chronic += (load - chronic) * alpha_c
+        if current >= start:
+            warm = (current - first).days >= chronic_days
+            points.append(
+                LoadPoint(
+                    current,
+                    acute * 7,
+                    chronic * 7,
+                    acute / chronic if warm and chronic > 0 else None,
+                )
+            )
         current += timedelta(days=1)
     return points
 

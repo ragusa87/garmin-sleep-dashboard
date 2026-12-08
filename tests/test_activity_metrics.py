@@ -65,20 +65,24 @@ def test_weekly_stats_includes_empty_weeks():
     assert weeks[0].hours_by_family == {"running": 1.0, "mobility": 1.0}
 
 
-def test_load_balance_ratio_and_none_without_history():
-    acts = [act(f"2026-11-{d:02d}", load=100) for d in range(1, 29)]
-    points = am.load_balance(acts, TZ, date(2026, 10, 30), date(2026, 11, 28))
+def test_load_balance_steady_load_gives_ratio_one():
+    acts = [act((date(2026, 6, 1) + timedelta(days=i)).isoformat(), load=100) for i in range(150)]
+    points = am.load_balance(acts, TZ, date(2026, 6, 1), date(2026, 10, 28))
     assert points[0].ratio is None
-    last = points[-1]
-    assert last.acute == 700
-    assert last.chronic == 700
-    assert last.ratio == 1
+    assert points[-1].ratio == pytest.approx(1, abs=0.01)
+    assert points[-1].acute == pytest.approx(700, rel=0.01)
 
 
-def test_load_balance_spike():
-    acts = [act("2026-11-01", load=100), act("2026-11-26", load=600)]
-    [p] = am.load_balance(acts, TZ, date(2026, 11, 26), date(2026, 11, 26))
-    assert p.ratio == pytest.approx(600 / 175)
+def test_load_balance_spike_after_quiet_period():
+    acts = [act((date(2026, 6, 1) + timedelta(days=i)).isoformat(), load=50) for i in range(0, 150, 2)]
+    acts.append(act("2026-10-30", load=600))
+    [p] = am.load_balance(acts, TZ, date(2026, 10, 30), date(2026, 10, 30))
+    assert p.ratio > 1.5
+
+
+def test_load_balance_without_activities():
+    points = am.load_balance([], TZ, date(2026, 11, 1), date(2026, 11, 3))
+    assert [p.ratio for p in points] == [None, None, None]
 
 
 def test_weighted_intensity_counts_vigorous_double():
