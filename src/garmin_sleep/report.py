@@ -158,10 +158,11 @@ def build_nav(
     sync_url: str | None = None,
     csrf_token: str = "",
     notice: str | None = None,
+    links: list[tuple[str, str]] | None = None,
 ) -> str:
-    """Barre d'actions du mode Django (lien de configuration, bouton de synchro)."""
+    """Barre d'actions du mode Django (liens entre tableaux de bord, configuration, synchro)."""
     esc = html_mod.escape
-    parts = []
+    parts = [f'<a href="{esc(url)}">{esc(label)}</a>' for label, url in links or []]
     if sync_url:
         parts.append(
             f'<form method="post" action="{esc(sync_url)}">'
@@ -175,10 +176,15 @@ def build_nav(
     return f'<nav class="setup-link">{"".join(parts)}</nav>' if parts else ""
 
 
-def build_html(payload: dict, setup_url: str | None = None, nav: str | None = None) -> str:
+def build_html(
+    payload: dict,
+    setup_url: str | None = None,
+    nav: str | None = None,
+    template_name: str = "dashboard.html",
+) -> str:
     """HTML autonome ; setup_url ou nav (voir build_nav) ajoutent la barre du mode Django."""
     pkg = resources.files("garmin_sleep")
-    template = (pkg / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    template = (pkg / "templates" / template_name).read_text(encoding="utf-8")
     chartjs = (pkg / "static" / "chart.umd.js").read_text(encoding="utf-8")
     if nav is None:
         nav = build_nav(setup_url=setup_url)

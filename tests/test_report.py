@@ -103,3 +103,8 @@ def test_build_nav_sync_form_and_escaped_notice():
     assert 'name="csrfmiddlewaretoken" value="tok"' in nav
     assert "&lt;b&gt;ok&lt;/b&gt;" in nav
     assert build_nav() == ""
+
+
+def test_build_nav_links_escaped():
+    nav = build_nav(links=[("🏃 Activités", "/activites/?a=1&b=2")])
+    assert '<a href="/activites/?a=1&amp;b=2">🏃 Activités</a>' in nav

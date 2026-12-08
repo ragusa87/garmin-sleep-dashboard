@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Activités — analyse Garmin</title>
+<style>
+  :root {
+    --bg: #0f1220; --card: #1a1f35; --card2: #212a4a;
+    --text: #e8eaf2; --muted: #9aa3c0; --accent: #7aa2ff;
+    --good: #4ade80; --warn: #fbbf24; --bad: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 32px 0 12px; color: var(--accent); }
+  .sub { color: var(--muted); margin-bottom: 24px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border-radius: 12px; padding: 16px; }
+  .card .v { font-size: 1.6rem; font-weight: 700; }
+  .card .l { color: var(--muted); font-size: .82rem; margin-top: 2px; }
+  .chart-box { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  .chart-box canvas { max-height: 320px; }
+  .note { color: var(--muted); font-size: .82rem; margin: 10px 0 0; }
+  .tip { background: var(--card); border-radius: 12px; padding: 16px 18px; margin-bottom: 12px; border-left: 4px solid var(--accent); }
+  .tip.p1 { border-left-color: var(--bad); }
+  .tip.p2 { border-left-color: var(--warn); }
+  .tip.p4 { border-left-color: var(--good); }
+  .tip h3 { margin: 0 0 6px; font-size: 1.02rem; }
+  .tip p { margin: 0 0 8px; color: var(--text); font-size: .93rem; }
+  .tip .ev { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tip .ev span { background: var(--card2); border-radius: 6px; padding: 3px 10px; font-size: .82rem; color: var(--muted); }
+  .tip .ev b { color: var(--text); }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #2a3352; }
+  th { color: var(--muted); font-weight: 600; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .grid2 { grid-template-columns: 1fr; } body { padding: 16px; } }
+  footer { color: var(--muted); font-size: .8rem; margin-top: 32px; }
+  .setup-link { float: right; font-size: .9rem; margin-top: 6px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .setup-link form { margin: 0; }
+  .setup-link button { font: inherit; color: var(--muted); background: none; border: 1px solid var(--muted); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+  .setup-link button:hover { color: var(--text); border-color: var(--text); }
+  .setup-link .notice { flex-basis: 100%; text-align: right; color: var(--muted); }
+  .setup-link a { color: var(--muted); text-decoration: none; }
+  .setup-link a:hover { color: var(--text); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!--{{NAV}}-->
+  <h1>🏃 Analyse de vos activités</h1>
+  <div class="sub" id="period"></div>
+
+  <div class="cards" id="cards"></div>
+
+  <h2>Conseils personnalisés</h2>
+  <div id="tips"></div>
+
+  <h2>Volume hebdomadaire par sport</h2>
+  <div class="chart-box"><canvas id="weeksChart"></canvas></div>
+
+  <h2>Charge d'entraînement</h2>
+  <div class="chart-box">
+    <canvas id="loadChart"></canvas>
+    <p class="note">Charge aiguë (≈ 7 jours) et chronique (≈ 28 jours), moyennes exponentielles de la
+      charge Garmin par séance. Ratio aigu/chronique favorable entre <b>0,8</b> et <b>1,3</b> ;
+      au-delà de <b>1,5</b>, le risque de blessure augmente.</p>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <h2>Minutes intensives par semaine</h2>
+      <div class="chart-box">
+        <canvas id="intensityChart"></canvas>
+        <p class="note">Minutes modérées + 2 × minutes vigoureuses. Objectif OMS : 150 à 300.</p>
+      </div>
+    </div>
+    <div>
+      <h2>Pas quotidiens (moyenne 7 j)</h2>
+      <div class="chart-box"><canvas id="stepsChart"></canvas></div>
+    </div>
+  </div>
+
+  <div id="vo2Section" style="display:none">
+    <h2>VO2max estimée (course)</h2>
+    <div class="chart-box"><canvas id="vo2Chart"></canvas></div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <h2>Répartition par sport (heures)</h2>
+      <div class="chart-box"><canvas id="familyChart"></canvas></div>
+    </div>
+    <div>
+      <h2>Temps en zones de fréquence cardiaque</h2>
+      <div class="chart-box"><canvas id="zonesChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <h2>Séances par jour de la semaine</h2>
+      <div class="chart-box"><canvas id="weekdayChart"></canvas></div>
+    </div>
+    <div>
+      <h2>Heure de début des séances</h2>
+      <div class="chart-box"><canvas id="hourChart"></canvas></div>
+    </div>
+  </div>
+
+  <h2>Dernières séances</h2>
+  <div class="chart-box" style="overflow-x:auto">
+    <table id="recentTable">
+      <thead><tr><th>Date</th><th>Sport</th><th>Nom</th><th>Durée</th><th>Distance</th><th>FC moy.</th><th>Charge</th><th>Effet</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <footer>Généré localement par garmin-sleep — aucune donnée n'a quitté cette machine.
+  Fuseau : <span id="tz"></span>. Les conseils informent et ne remplacent pas l'avis d'un professionnel de santé.</footer>
+</div>
+
+<script>/*{{CHARTJS}}*/</script>
+<script>
+const DATA = "{{PAYLOAD}}";
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (v, unit = "") => v === null || v === undefined ? "—" : v.toLocaleString("fr-CH") + unit;
+const COLORS = {
+  running: "#7aa2ff", swimming: "#38bdf8", cycling: "#4ade80", strength: "#f87171",
+  mobility: "#b07aff", walking: "#fbbf24", winter: "#e8eaf2", other: "#9aa3c0",
+};
+
+document.getElementById("period").textContent =
+  DATA.period.n_sessions + " séances analysées, du " + DATA.period.start + " au " + DATA.period.end;
+document.getElementById("tz").textContent = DATA.tz;
+
+const S = DATA.summary;
+const cards = [
+  ["Séances / semaine", fmt(S.sessions_per_week)],
+  ["Heures / semaine", fmt(S.hours_per_week, " h")],
+  ["Minutes intensives / sem. (4 sem.)", fmt(S.intensity_min_week_4w)],
+  ["Pas / jour (30 j)", fmt(S.steps_avg_30d)],
+  ["Ratio de charge actuel", fmt(S.acwr_current)],
+  ["VO2max", fmt(S.vo2max_latest)],
+  ["Renforcement (8 sem.)", fmt(S.strength_sessions_8w)],
+  ["Jours depuis la dernière séance", fmt(S.days_since_last)],
+];
+document.getElementById("cards").innerHTML =
+  cards.map(([l, v]) => `<div class="card"><div class="v">${v}</div><div class="l">${l}</div></div>`).join("");
+
+document.getElementById("tips").innerHTML = DATA.tips.length
+  ? DATA.tips.map(t => `
+    <div class="tip p${t.priority}">
+      <h3>${t.title}</h3>
+      <p>${t.body}</p>
+      <div class="ev">${Object.entries(t.evidence).map(([k, v]) => `<span>${k} : <b>${v}</b></span>`).join("")}</div>
+    </div>`).join("")
+  : '<div class="tip"><h3>Rien à signaler 🎉</h3><p>Aucune règle d\'alerte ne s\'est déclenchée sur cette période.</p></div>';
+
+Chart.defaults.color = "#9aa3c0";
+Chart.defaults.borderColor = "#2a3352";
+Chart.defaults.font.family = "system-ui, sans-serif";
+const xTicks = { ticks: { maxTicksLimit: 12 } };
+
+new Chart(document.getElementById("weeksChart"), {
+  data: {
+    labels: DATA.weeks.map(w => w.week),
+    datasets: [
+      ...DATA.families.map(f => ({
+        type: "bar", label: f.label, stack: "h", backgroundColor: COLORS[f.key],
+        data: DATA.weeks.map(w => w.by_family[f.key] ?? 0),
+      })),
+      { type: "line", label: "Séances", data: DATA.weeks.map(w => w.n), borderColor: "#e8eaf2", pointRadius: 2, borderWidth: 1.5, yAxisID: "y2", tension: .3 },
+    ],
+  },
+  options: {
+    responsive: true,
+    scales: {
+      x: { stacked: true, ...xTicks },
+      y: { stacked: true, title: { display: true, text: "heures" } },
+      y2: { position: "right", beginAtZero: true, grid: { drawOnChartArea: false }, title: { display: true, text: "séances" }, ticks: { precision: 0 } },
+    },
+    plugins: { tooltip: { mode: "index" } },
+  },
+});
+
+const loadLabels = DATA.load.map(p => p[0]);
+new Chart(document.getElementById("loadChart"), {
+  data: {
+    labels: loadLabels,
+    datasets: [
+      { type: "line", label: "Charge aiguë", data: DATA.load.map(p => p[1]), borderColor: "#7aa2ff", pointRadius: 0, borderWidth: 2, tension: .3 },
+      { type: "line", label: "Charge chronique", data: DATA.load.map(p => p[2]), borderColor: "#fbbf24", pointRadius: 0, borderWidth: 2, borderDash: [6, 4], tension: .3 },
+      { type: "line", label: "Ratio", data: DATA.load.map(p => p[3]), borderColor: "#b07aff", pointRadius: 0, borderWidth: 1.5, yAxisID: "y2", spanGaps: true },
+      { type: "line", label: "Ratio 1,5", data: loadLabels.map(() => 1.5), borderColor: "#f87171", pointRadius: 0, borderWidth: 1, borderDash: [4, 4], yAxisID: "y2" },
+      { type: "line", label: "Ratio 0,8", data: loadLabels.map(() => 0.8), borderColor: "#4ade80", pointRadius: 0, borderWidth: 1, borderDash: [4, 4], yAxisID: "y2" },
+    ],
+  },
+  options: {
+    responsive: true,
+    scales: {
+      x: xTicks,
+      y: { beginAtZero: true, title: { display: true, text: "charge / semaine" } },
+      y2: { position: "right", min: 0, suggestedMax: 2, grid: { drawOnChartArea: false }, title: { display: true, text: "ratio" } },
+    },
+    plugins: { tooltip: { mode: "index", intersect: false } },
+  },
+});
+
+new Chart(document.getElementById("intensityChart"), {
+  data: {
+    labels: DATA.intensity_weeks.map(p => p[0]),
+    datasets: [
+      {
+        type: "bar", label: "Minutes intensives", data: DATA.intensity_weeks.map(p => p[1]),
+        backgroundColor: DATA.intensity_weeks.map(p => p[1] >= 150 ? "#4ade80" : "#fbbf24"),
+      },
+      { type: "line", label: "Objectif 150", data: DATA.intensity_weeks.map(() => 150), borderColor: "#e8eaf2", pointRadius: 0, borderWidth: 1, borderDash: [4, 4] },
+    ],
+  },
+  options: { responsive: true, scales: { x: xTicks, y: { beginAtZero: true } } },
+});
+
+new Chart(document.getElementById("stepsChart"), {
+  data: {
+    labels: DATA.steps_7d.map(p => p[0]),
+    datasets: [
+      { type: "line", label: "Pas (moyenne 7 j)", data: DATA.steps_7d.map(p => p[1]), borderColor: "#fbbf24", pointRadius: 0, borderWidth: 2, tension: .3 },
+      { type: "line", label: "Repère 7 000", data: DATA.steps_7d.map(() => 7000), borderColor: "#e8eaf2", pointRadius: 0, borderWidth: 1, borderDash: [4, 4] },
+    ],
+  },
+  options: { responsive: true, scales: { x: xTicks, y: { beginAtZero: true } } },
+});
+
+if (DATA.vo2max.length) {
+  document.getElementById("vo2Section").style.display = "";
+  new Chart(document.getElementById("vo2Chart"), {
+    type: "line",
+    data: {
+      labels: DATA.vo2max.map(p => p[0]),
+      datasets: [{ label: "VO2max", data: DATA.vo2max.map(p => p[1]), borderColor: "#4ade80", backgroundColor: "#4ade80", pointRadius: 2, stepped: true }],
+    },
+    options: { responsive: true, scales: { x: xTicks, y: { title: { display: true, text: "ml/kg/min" } } } },
+  });
+}
+
+new Chart(document.getElementById("familyChart"), {
+  type: "doughnut",
+  data: {
+    labels: DATA.families.map(f => `${f.label} (${f.count})`),
+    datasets: [{ data: DATA.families.map(f => f.hours), backgroundColor: DATA.families.map(f => COLORS[f.key]), borderWidth: 0 }],
+  },
+  options: { responsive: true, plugins: { legend: { position: "right" } } },
+});
+
+new Chart(document.getElementById("zonesChart"), {
+  type: "bar",
+  data: {
+    labels: ["Zone 1", "Zone 2", "Zone 3", "Zone 4", "Zone 5"],
+    datasets: [{ label: "% du temps", data: DATA.zones ?? [], backgroundColor: ["#9aa3c0", "#38bdf8", "#4ade80", "#fbbf24", "#f87171"] }],
+  },
+  options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, title: { display: true, text: "%" } } } },
+});
+
+new Chart(document.getElementById("weekdayChart"), {
+  type: "bar",
+  data: { labels: DATA.weekday.map(w => w.label), datasets: [{ label: "Séances", data: DATA.weekday.map(w => w.n), backgroundColor: "#7aa2ff" }] },
+  options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
+});
+
+new Chart(document.getElementById("hourChart"), {
+  type: "bar",
+  data: { labels: DATA.hours.map((_, h) => h + " h"), datasets: [{ label: "Séances", data: DATA.hours, backgroundColor: "#b07aff" }] },
+  options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
+});
+
+document.querySelector("#recentTable tbody").innerHTML = DATA.recent.map(r => `<tr>
+  <td>${esc(r.date)} ${esc(r.time)}</td><td>${esc(r.family)}</td><td>${esc(r.name)}</td>
+  <td class="n">${r.duration_min} min</td><td class="n">${r.distance_km !== null ? fmt(r.distance_km, " km") : "—"}</td>
+  <td class="n">${fmt(r.avg_hr)}</td><td class="n">${fmt(r.load)}</td><td>${esc(r.effect)}</td></tr>`).join("");
+</script>
+</body>
+</html>
