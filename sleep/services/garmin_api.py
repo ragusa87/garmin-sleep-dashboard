@@ -1,7 +1,8 @@
 """Récupération via l'API Garmin Connect (bibliothèque garminconnect).
 
 Deux couches indépendantes :
-- mappers purs `api_sleep_to_night` / `api_stats_to_day` (JSON API -> dataclasses),
+- mappers purs `api_sleep_to_night` / `api_stats_to_day` / `api_activity_to_activity` /
+  `api_maxmet_to_vo2max` (JSON API -> dataclasses),
   testables sans réseau, aussi tolérants que parser.py (`.get()` partout) ;
 - `connect_client` / `fetch_range`, seuls points de contact avec le réseau.
 """
@@ -11,7 +12,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from garmin_sleep.models import DailySummary, SleepNight, SleepScores
+from garmin_sleep.models import Activity, DailySummary, SleepNight, SleepScores
 
 
 def _parse_ts(value) -> datetime | None:
@@ -20,7 +21,7 @@ def _parse_ts(value) -> datetime | None:
         return None
     if isinstance(value, (int, float)):
         return datetime.fromtimestamp(value / 1000, tz=timezone.utc)
-    for fmt in ("%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S"):
+    for fmt in ("%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"):
         try:
             return datetime.strptime(value, fmt).replace(tzinfo=timezone.utc)
         except ValueError:
@@ -109,6 +110,44 @@ def api_stats_to_day(payload: dict) -> DailySummary | None:
     )
 
 
+def api_activity_to_activity(item: dict) -> Activity | None:
+    """Entrée de activitylist-service (durées en s, distance en m) -> Activity."""
+    item = item or {}
+    kind = item.get("activityType")
+    type_key = kind.get("typeKey") if isinstance(kind, dict) else kind
+    start = _parse_ts(item.get("beginTimestamp")) or _parse_ts(item.get("startTimeGMT"))
+    if not (item.get("activityId") and type_key and start):
+        return None
+    return Activity(
+        activity_id=int(item["activityId"]),
+        start_gmt=start,
+        activity_type=type_key,
+        duration_s=float(item.get("duration") or 0),
+        name=item.get("activityName"),
+        distance_m=item.get("distance") or None,
+        avg_hr=item.get("averageHR"),
+        max_hr=item.get("maxHR"),
+        aerobic_te=item.get("aerobicTrainingEffect"),
+        anaerobic_te=item.get("anaerobicTrainingEffect"),
+        training_load=item.get("activityTrainingLoad"),
+        te_label=item.get("trainingEffectLabel"),
+        hr_zones_s=tuple(float(item.get(f"hrTimeInZone_{i}") or 0) for i in range(1, 6)),
+        moderate_min=item.get("moderateIntensityMinutes"),
+        vigorous_min=item.get("vigorousIntensityMinutes"),
+    )
+
+
+def api_maxmet_to_vo2max(items: list) -> dict[date, float]:
+    """Réponse de maxmet/daily/{début}/{fin} -> VO2max course par jour."""
+    values = {}
+    for item in items or []:
+        generic = (item or {}).get("generic") or {}
+        cal, value = generic.get("calendarDate"), generic.get("vo2MaxValue")
+        if cal and value:
+            values[date.fromisoformat(cal)] = float(value)
+    return values
+
+
 def secure_tokenstore(tokenstore: str) -> None:
     """Permissions restrictives : dossier 0700, fichiers de jetons 0600."""
     path = Path(tokenstore)
@@ -174,3 +213,16 @@ def fetch_range(
             days.append(day)
         current += timedelta(days=1)
     return nights, days
+
+
+MAXMET_PATH = "/metrics-service/metrics/maxmet/daily"
+
+
+def fetch_activities(client, start: date, end: date) -> tuple[list[Activity], dict[date, float]]:
+    """Activités et VO2max de [start, end] via garminconnect (pagination incluse)."""
+    raw = client.get_activities_by_date(start.isoformat(), end.isoformat())
+    activities = [a for a in map(api_activity_to_activity, raw or []) if a]
+    vo2max = api_maxmet_to_vo2max(
+        client.connectapi(f"{MAXMET_PATH}/{start.isoformat()}/{end.isoformat()}")
+    )
+    return activities, vo2max

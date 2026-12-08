@@ -19,14 +19,22 @@ from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
-from garmin_sleep.models import DailySummary, SleepNight
+from garmin_sleep.models import Activity, DailySummary, SleepNight
 
-from .garmin_api import api_sleep_to_night
+from .garmin_api import (
+    MAXMET_PATH,
+    api_activity_to_activity,
+    api_maxmet_to_vo2max,
+    api_sleep_to_night,
+)
 
 BASE_URL = "https://personal.connectapi.garmin.com"
 TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 SLEEP_RANGE_PATH = "/sleep-service/sleep/dailySleepSummariesByDate"
 DAILY_SUMMARIES_PATH = "/usersummary-service/v2/dailysummaries"
+ACTIVITIES_PATH = "/activitylist-service/activities/search/activities"
+ACTIVITIES_PAGE = 100
+MAXMET_CHUNK_DAYS = 365
 SLEEP_CHUNK_DAYS = 30  # l'API refuse (400) au-delà d'environ 32 jours
 DAILY_CHUNK_DAYS = 365
 REFRESH_MARGIN_S = 3600
@@ -195,3 +203,33 @@ def fetch_range(
         items = (payload or {}).get("data") or []
         days.extend(d for d in map(personal_summary_to_day, items) if d)
     return nights, days
+
+
+def fetch_activities(
+    client: PersonalApiClient, start: date, end: date
+) -> tuple[list[Activity], dict[date, float]]:
+    activities: list[Activity] = []
+    offset = 0
+    while True:
+        page = client.get(
+            ACTIVITIES_PATH,
+            {
+                "startDate": start.isoformat(),
+                "endDate": end.isoformat(),
+                "start": offset,
+                "limit": ACTIVITIES_PAGE,
+            },
+        ) or []
+        activities.extend(a for a in map(api_activity_to_activity, page) if a)
+        if len(page) < ACTIVITIES_PAGE:
+            break
+        offset += ACTIVITIES_PAGE
+
+    vo2max: dict[date, float] = {}
+    for chunk_start, chunk_end in date_chunks(start, end, MAXMET_CHUNK_DAYS):
+        vo2max.update(
+            api_maxmet_to_vo2max(
+                client.get(f"{MAXMET_PATH}/{chunk_start.isoformat()}/{chunk_end.isoformat()}")
+            )
+        )
+    return activities, vo2max

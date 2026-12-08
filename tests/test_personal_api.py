@@ -9,17 +9,20 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from sleep.services.garmin_api import api_sleep_to_night
+from sleep.services.garmin_api import MAXMET_PATH
 from sleep.services.personal_api import (
+    ACTIVITIES_PATH,
     DAILY_SUMMARIES_PATH,
     SLEEP_RANGE_PATH,
     TOKEN_PATH,
     PersonalApiClient,
     PersonalApiError,
     date_chunks,
+    fetch_activities,
     fetch_range,
     personal_summary_to_day,
 )
-from test_garmin_api import api_sleep_payload
+from test_garmin_api import api_activity_item, api_maxmet_items, api_sleep_payload
 
 NOW = 1_800_000_000.0
 
@@ -53,7 +56,9 @@ class FakeHttp:
         parsed = urlparse(url)
         if parsed.path == TOKEN_PATH:
             return 200, self.token.encode()
-        handler = self.routes.get(parsed.path)
+        handler = self.routes.get(parsed.path) or next(
+            (h for prefix, h in self.routes.items() if parsed.path.startswith(prefix + "/")), None
+        )
         if handler is None:
             return 404, b"{}"
         status, body = handler({k: v[0] for k, v in parse_qs(parsed.query).items()})
@@ -168,3 +173,30 @@ def test_fetch_range_chunks_sleep_and_maps_everything(tmp_path):
     assert [q["startDate"] for q in sleep_queries] == ["2026-10-01", "2026-10-31", "2026-11-30"]
     assert len(nights) == 1 and nights[0].calendar_date == date(2026, 7, 18)
     assert len(days) == 1 and days[0].resting_hr == 53
+
+
+def test_fetch_activities_paginates_and_reads_vo2max(tmp_path, monkeypatch):
+    monkeypatch.setattr("sleep.services.personal_api.ACTIVITIES_PAGE", 2)
+    pages = {0: [api_activity_item(1), api_activity_item(2)], 2: [api_activity_item(3)]}
+    activity_queries = []
+
+    def activities_route(q):
+        activity_queries.append(q)
+        return 200, pages.get(int(q["start"]), [])
+
+    maxmet_paths = []
+    http = FakeHttp({ACTIVITIES_PATH: activities_route, MAXMET_PATH: lambda q: (200, api_maxmet_items())})
+    real_call = http.__call__
+
+    def recording(method, url, headers):
+        if MAXMET_PATH in url:
+            maxmet_paths.append(urlparse(url).path)
+        return real_call(method, url, headers)
+
+    client = make_client(tmp_path, recording)
+    activities, vo2max = fetch_activities(client, date(2026, 11, 1), date(2026, 12, 5))
+    assert [a.activity_id for a in activities] == [1, 2, 3]
+    assert [q["start"] for q in activity_queries] == ["0", "2"]
+    assert activity_queries[0]["startDate"] == "2026-11-01"
+    assert maxmet_paths == [f"{MAXMET_PATH}/2026-11-01/2026-12-05"]
+    assert vo2max == {date(2026, 12, 1): 46.0}
