@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from garmin_sleep.analysis import analyze
 from garmin_sleep.parser import load_export
-from garmin_sleep.report import build_html, build_nav, build_payload
+from garmin_sleep.report import build_html, build_nav, build_payload, build_tabs
 from garmin_sleep.tips import generate_tips
 
 from conftest import sleep_record, uds_record
@@ -108,3 +108,13 @@ def test_build_nav_sync_form_and_escaped_notice():
 def test_build_nav_links_escaped():
     nav = build_nav(links=[("🏃 Activités", "/activites/?a=1&b=2")])
     assert '<a href="/activites/?a=1&amp;b=2">🏃 Activités</a>' in nav
+
+
+def test_build_tabs_marks_active_and_template_placeholder_replaced(make_export_zip):
+    tabs = build_tabs([("Sommeil", "/", True), ("Activités", "/activites/", False)])
+    assert '<a href="/" class="tab active" aria-current="page">Sommeil</a>' in tabs
+    assert '<a href="/activites/" class="tab">Activités</a>' in tabs
+    assert build_tabs([]) == ""
+    html = build_html(_full_pipeline(make_export_zip), tabs=tabs)
+    assert tabs in html and "<!--{{TABS}}-->" not in html
+    assert "<!--{{TABS}}-->" not in build_html(_full_pipeline(make_export_zip))

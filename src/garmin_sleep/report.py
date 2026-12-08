@@ -181,11 +181,24 @@ def build_nav(
     return f'<nav class="setup-link">{"".join(parts)}</nav>' if parts else ""
 
 
+def build_tabs(tabs: list[tuple[str, str, bool]]) -> str:
+    """Onglets entre tableaux de bord : (libellé, url, actif)."""
+    esc = html_mod.escape
+    items = "".join(
+        f'<a href="{esc(url)}" class="tab active" aria-current="page">{esc(label)}</a>'
+        if active
+        else f'<a href="{esc(url)}" class="tab">{esc(label)}</a>'
+        for label, url, active in tabs
+    )
+    return f'<nav class="tabs">{items}</nav>' if items else ""
+
+
 def build_html(
     payload: dict,
     setup_url: str | None = None,
     nav: str | None = None,
     template_name: str = "dashboard.html",
+    tabs: str = "",
 ) -> str:
     """HTML autonome ; setup_url ou nav (voir build_nav) ajoutent la barre du mode Django."""
     pkg = resources.files("garmin_sleep")
@@ -199,4 +212,5 @@ def build_html(
         template.replace("/*{{CHARTJS}}*/", chartjs)
         .replace('"{{PAYLOAD}}"', payload_js)
         .replace("<!--{{NAV}}-->", nav)
+        .replace("<!--{{TABS}}-->", tabs)
     )

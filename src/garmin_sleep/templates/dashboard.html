@@ -50,11 +50,18 @@
   .setup-link .notice { flex-basis: 100%; text-align: right; color: var(--muted); }
   .setup-link a { color: var(--muted); text-decoration: none; }
   .setup-link a:hover { color: var(--text); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid #2a3352; margin: 0 0 20px; }
+  .tabs .tab { padding: 8px 16px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 600; }
+  .tabs .tab:hover { color: var(--text); }
+  .tabs .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .tabs .tab { white-space: nowrap; }
+  @media (max-width: 640px) { .setup-link { float: none; justify-content: flex-start; margin: 0 0 12px; } .setup-link .notice { text-align: left; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <!--{{NAV}}-->
+  <!--{{TABS}}-->
   <h1>🌙 Analyse de votre sommeil</h1>
   <div class="sub" id="period"></div>
 

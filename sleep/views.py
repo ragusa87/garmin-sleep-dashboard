@@ -18,7 +18,7 @@ from garmin_sleep.activity_analysis import analyze_activities
 from garmin_sleep.activity_report import build_activity_payload
 from garmin_sleep.activity_tips import generate_activity_tips
 from garmin_sleep.analysis import analyze
-from garmin_sleep.report import build_html, build_nav, build_payload
+from garmin_sleep.report import build_html, build_nav, build_payload, build_tabs
 from garmin_sleep.tips import generate_tips
 
 from . import models as orm
@@ -62,15 +62,23 @@ def _build_activities(request) -> dict | None:
     return build_activity_payload(analysis, generate_activity_tips(analysis))
 
 
-def _nav(request, link: tuple[str, str]) -> str:
+def _nav(request) -> str:
     notice = " ".join(str(m) for m in messages.get_messages(request)) or None
     return build_nav(
         setup_url=reverse("sleep:setup"),
         sync_url=reverse("sleep:sync"),
         csrf_token=get_token(request),
         notice=notice,
-        links=[link],
         next_url=request.path,
+    )
+
+
+def _tabs(active: str) -> str:
+    return build_tabs(
+        [
+            ("🌙 Sommeil", reverse("sleep:dashboard"), active == "sleep"),
+            ("🏃 Activités", reverse("sleep:activities"), active == "activities"),
+        ]
     )
 
 
@@ -80,16 +88,18 @@ def dashboard(request) -> HttpResponse:
         if orm.Activity.objects.exists():
             return redirect("sleep:activities")
         return redirect("sleep:setup")
-    nav = _nav(request, ("🏃 Activités", reverse("sleep:activities")))
-    return HttpResponse(build_html(payload, nav=nav))
+    return HttpResponse(build_html(payload, nav=_nav(request), tabs=_tabs("sleep")))
 
 
 def activities(request) -> HttpResponse:
     payload = _build_activities(request)
     if payload is None:
         return redirect("sleep:setup")
-    nav = _nav(request, ("🌙 Sommeil", reverse("sleep:dashboard")))
-    return HttpResponse(build_html(payload, nav=nav, template_name="activities.html"))
+    return HttpResponse(
+        build_html(
+            payload, nav=_nav(request), tabs=_tabs("activities"), template_name="activities.html"
+        )
+    )
 
 
 @require_POST

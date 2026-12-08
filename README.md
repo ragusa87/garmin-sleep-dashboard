@@ -66,7 +66,7 @@ upsert par date (par identifiant Garmin pour les activités).
 
 ## Le tableau de bord des activités
 
-`http://127.0.0.1:8765/activites/` (lien « 🏃 Activités ») affiche :
+`http://127.0.0.1:8765/activites/` (onglet « 🏃 Activités », à côté de « 🌙 Sommeil ») affiche :
 
 - des cartes de synthèse (séances et heures par semaine, minutes intensives, pas,
   ratio de charge, VO2max, renforcement, jours depuis la dernière séance) ;

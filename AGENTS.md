@@ -68,7 +68,8 @@ Deux couches strictement séparées :
     (`report.build_html`) ; `?days=` et `?tz=` en paramètres d'URL. Base vide →
     redirection vers `/setup/` (instructions `.env.local`, état de la config).
 - `garmin_sleep/templates/activities.html` — page activités, même mécanique
-  (`build_html(..., template_name="activities.html")`).
+  (`build_html(..., template_name="activities.html")`) ; onglets Sommeil / Activités
+  via `report.build_tabs` (placeholder `<!--{{TABS}}-->` dans les deux pages).
 - `garmin_sleep/templates/dashboard.html` — page sommeil ; placeholders
   `/*{{CHARTJS}}*/` et `"{{PAYLOAD}}"` remplacés par `report.build_html()`.
 - `garmin_sleep/static/chart.umd.js` — Chart.js v4 vendorisé. **Jamais de CDN ni de

@@ -151,7 +151,8 @@ def test_activities_page_renders_selfcontained_html(client):
     html = resp.content.decode()
     assert resp.status_code == 200
     assert "Analyse de vos activités" in html
-    assert '<a href="/">🌙 Sommeil</a>' in html
+    assert '<a href="/activites/" class="tab active" aria-current="page">🏃 Activités</a>' in html
+    assert '<a href="/" class="tab">🌙 Sommeil</a>' in html
     assert 'name="next" value="/activites/"' in html
     assert "http://" not in html.replace("http://www.w3.org", "")
 
@@ -167,7 +168,9 @@ def test_sleep_dashboard_links_to_activities_and_redirects_when_only_activities(
     store.upsert_activities([make_activity(1)], source="zip")
     assert client.get("/").url == "/activites/"
     store.upsert_nights([make_night("2026-07-18")], source="api")
-    assert '<a href="/activites/">🏃 Activités</a>' in client.get("/").content.decode()
+    html = client.get("/").content.decode()
+    assert '<a href="/" class="tab active" aria-current="page">🌙 Sommeil</a>' in html
+    assert '<a href="/activites/" class="tab">🏃 Activités</a>' in html
 
 
 @pytest.mark.django_db
