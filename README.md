@@ -3,7 +3,8 @@
 > This is a vibe-coded app ! Not reviewed
 
 
-Tableau de bord local d'analyse du sommeil à partir de vos données Garmin.
+Tableau de bord local d'analyse du sommeil **et de l'activité physique** à partir
+de vos données Garmin.
 Application Django avec base **SQLite** locale ; les données arrivent soit d'un
 **export GDPR (zip)**, soit directement de l'**API Garmin Connect**.
 Tout se passe sur votre machine : aucune donnée n'est envoyée nulle part
@@ -14,7 +15,7 @@ Tout se passe sur votre machine : aucune donnée n'est envoyée nulle part
 Depuis le dossier `sleep-app`, avec [just](https://github.com/casey/just) :
 
 ```bash
-just sync                            # rattrapage depuis la dernière nuit en base (Personal API)
+just sync                            # rattrapage depuis les dernières données en base (Personal API)
 just sync 90                         # … ou les 90 derniers jours
 just import-zip /chemin/export.zip   # ou : charger un export GDPR dans la base
 just run                             # tableau de bord : http://127.0.0.1:8765/
@@ -35,9 +36,9 @@ just test                            # suite pytest
 - **`GARMIN_EMAIL` / `GARMIN_PASSWORD`** dans `.env.local` — fallback non
   interactif, à éviter (mot de passe en clair sur disque).
 
-La synchronisation est **incrémentale** : elle reprend depuis la dernière nuit
-en base (moins 2 jours, Garmin finalisant parfois une nuit après coup), ou
-365 jours si la base est vide. Le bouton « 🔄 Synchroniser » du tableau de bord
+La synchronisation est **incrémentale** : sommeil et activités reprennent chacun
+depuis leur dernière date en base (moins 2 jours, Garmin finalisant parfois une
+nuit après coup), ou 365 jours si la base est vide. Le bouton « 🔄 Synchroniser » du tableau de bord
 fait la même chose. Une valeur absente côté API (moments agités, sous-scores)
 n'efface pas celle importée depuis un zip.
 
@@ -46,7 +47,7 @@ bord) affiche ces instructions et l'état de la configuration ; le tableau de
 bord y redirige tant que la base est vide. **Tout reste dans le dossier du
 projet**, rien n'est lu ni écrit ailleurs (compatible conteneur). Les deux
 sources (zip et API) peuvent être combinées librement : l'écriture est un
-upsert par date.
+upsert par date (par identifiant Garmin pour les activités).
 
 ## Le tableau de bord
 
@@ -63,6 +64,24 @@ upsert par date.
 - les corrélations entre la journée (pas, intensité, stress, Body Battery, FC au repos)
   et la nuit qui suit.
 
+## Le tableau de bord des activités
+
+`http://127.0.0.1:8765/activites/` (lien « 🏃 Activités ») affiche :
+
+- des cartes de synthèse (séances et heures par semaine, minutes intensives, pas,
+  ratio de charge, VO2max, renforcement, jours depuis la dernière séance) ;
+- des **conseils** : minutes intensives sous l'objectif OMS, montée en charge trop
+  rapide (ratio aigu/chronique > 1,5), absence de renforcement musculaire, séances
+  trop rares ou concentrées sur deux jours, footings trop intenses (zone 3),
+  pas quotidiens, longues coupures, baisse de charge ou de VO2max, enchaînement de
+  journées dures, effet des grosses séances sur le score de sommeil ;
+- les graphiques : volume hebdomadaire par sport, charge aiguë/chronique et ratio,
+  minutes intensives par semaine, pas, VO2max, répartition par sport, zones de FC,
+  jours et heures des séances, et la liste des dernières séances.
+
+Sources : `summarizedActivities` et `MetricsMaxMetData` de l'export zip, ou
+`activitylist-service` et `maxmet/daily` côté API.
+
 ### Options (paramètres d'URL)
 
 | Paramètre | Effet |
@@ -70,7 +89,8 @@ upsert par date.
 | `?days=30` | limiter l'analyse aux N derniers jours |
 | `?tz=Europe/Paris` | fuseau horaire local (défaut : Europe/Zurich) |
 
-Le payload brut est disponible en JSON sur `/api/payload.json` (mêmes paramètres),
+Valables pour les deux tableaux de bord. Le payload brut est disponible en JSON sur
+`/api/payload.json` et `/api/activities.json` (mêmes paramètres),
 et les données se parcourent dans l'admin Django (`/admin/`, après
 `uv run python manage.py createsuperuser`).
 
@@ -89,7 +109,7 @@ garde la priorité) ou dans l'environnement :
 
 ## Rafraîchir avec de nouvelles données
 
-- **API** : `just sync` ou le bouton « 🔄 Synchroniser » — rattrapage depuis la dernière nuit en base.
+- **API** : `just sync` ou le bouton « 🔄 Synchroniser » — rattrapage depuis les dernières données en base.
 - **Export GDPR** : demander un export sur
   <https://www.garmin.com/fr-FR/account/datamanagement/exportdata/>, télécharger
   le zip reçu par e-mail, puis `just import-zip /chemin/export.zip`
@@ -105,7 +125,8 @@ uv run python manage.py runserver # lancement direct
 
 Architecture : le cœur d'analyse reste un paquet de fonctions pures
 (`src/garmin_sleep` : `parser.py` → `metrics.py` → `analysis.py` → `tips.py` →
-`report.py`), sans dépendance à Django. L'application Django (`config/`, `sleep/`)
+`report.py`, et en parallèle `activity_metrics.py` → `activity_analysis.py` →
+`activity_tips.py` → `activity_report.py`), sans dépendance à Django. L'application Django (`config/`, `sleep/`)
 l'entoure : modèles ORM (`sleep/models.py`), conversions ORM ↔ dataclasses
 (`sleep/converters.py`), upsert (`sleep/services/store.py`), client API
 (`sleep/services/garmin_api.py`), commandes `import_zip` / `sync_garmin`, et une
