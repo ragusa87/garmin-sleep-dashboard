@@ -15,6 +15,10 @@ from .tips import Tip
 ActivityRule = Callable[[ActivityAnalysis], "Tip | None"]
 
 
+def _num(value: float, digits: int = 1) -> str:
+    return f"{value:.{digits}f}".replace(".", ",")
+
+
 def _pct(share: float) -> str:
     return f"{share * 100:.0f} %"
 
@@ -42,7 +46,7 @@ def rule_load_spike(a: ActivityAnalysis) -> Tip | None:
         return None
     evidence = {"Jours au-dessus de 1,5 (14 j)": str(a.acwr_high_days_14d)}
     if a.acwr_current is not None:
-        evidence["Ratio actuel"] = f"{a.acwr_current:.2f}"
+        evidence["Ratio actuel"] = _num(a.acwr_current, 2)
     return Tip(
         id="load_spike",
         priority=1,
@@ -91,7 +95,7 @@ def rule_low_frequency(a: ActivityAnalysis) -> Tip | None:
             "régularité compte plus que l'intensité : trois séances courtes valent mieux "
             "qu'une longue. Bloquez des créneaux fixes dans votre agenda."
         ),
-        evidence={"Séances / semaine (8 sem.)": f"{a.sessions_per_week_8w:.1f}"},
+        evidence={"Séances / semaine (8 sem.)": _num(a.sessions_per_week_8w)},
     )
 
 

@@ -107,3 +107,8 @@ def test_rules_silent_on_missing_or_insufficient_data(overrides):
 def test_tips_sorted_by_priority():
     a = replace(make_analysis(), intensity_min_week_4w=100.0, back_to_back_hard_60d=5, strength_sessions_8w=0)
     assert [x.priority for x in t.generate_activity_tips(a)] == [1, 2, 3]
+
+
+def test_evidence_uses_french_decimal_comma():
+    [spike] = t.generate_activity_tips(make_analysis(acwr_current=1.523))
+    assert spike.evidence["Ratio actuel"] == "1,52"
